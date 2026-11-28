@@ -287,18 +287,70 @@ async def _precalentar_modelo():
         print(f"!!! No se pudo contactar a Ollama en {OLLAMA_HOST}: {e}")
 
 
+# --- MODO MAQUETA (solo para trabajar la interfaz) ---
+# MOCK_LLM=1: no se usa Ollama, ni fichas, ni libro. /api/chat responde con lorem ipsum de distintos largos (en streaming)
+# para probar la UI como si fuera una respuesta normal. Las conversaciones igual se guardan en la base de datos.
+MOCK_LLM = os.getenv("MOCK_LLM", "0") == "1"
+MOCK_DELAY = float(os.getenv("MOCK_DELAY", "0.025"))   # segundos entre fragmentos (simula el streaming)
+
+_LOREM = ("Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna "
+          "aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. "
+          "Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint "
+          "occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.").split(" ")
+
+
+def _lorem(n_palabras, desde=0):
+    t = " ".join(_LOREM[(desde + i) % len(_LOREM)] for i in range(n_palabras)).rstrip(".,")
+    return t[0].upper() + t[1:] + "."
+
+
+def respuesta_maqueta(pregunta: str, nivel: int) -> str:
+    """Devuelve un lorem ipsum de largo variable. El largo sale de la pregunta (siempre el mismo para la misma pregunta);
+    palabras clave fuerzan un tipo: «corta», «media», «larga», «formato» (titulos, lista, LaTeX y codigo), «error»."""
+    q = pregunta.lower()
+    if "error" in q:
+        raise RuntimeError("Error de prueba simulado (maqueta)")
+    if "formato" in q:
+        tipo = "formato"
+    elif "larga" in q:
+        tipo = "larga"
+    elif "media" in q:
+        tipo = "media"
+    elif "corta" in q:
+        tipo = "corta"
+    else:
+        tipo = ("corta", "media", "larga", "formato")[sum(map(ord, pregunta)) % 4]
+    nombre = NOMBRES_NIVEL.get(nivel, "")
+    if tipo == "corta":
+        return _lorem(25) + "\n\n¿Querés que lo veamos con un ejemplo?"
+    if tipo == "media":
+        return _lorem(60) + "\n\n" + _lorem(45, 20) + "\n\n¿Se entiende hasta acá?"
+    if tipo == "larga":
+        return "\n\n".join(_lorem(55 + 7 * i, 11 * i) for i in range(6)) + "\n\n¿Querés que lo repasemos paso a paso?"
+    return (f"**Idea en palabras** (modo maqueta, nivel {nombre})\n\n{_lorem(35)}\n\n"
+            "1. **Primer paso:** " + _lorem(18, 5) + "\n2. **Segundo paso:** calculamos $\\nabla f(x,y) = (2x + 3y,\\; 3x)$.\n"
+            "3. **Tercer paso:** evaluamos en $(1,2)$ y obtenemos $\\nabla f(1,2) = (8, 3)$.\n\n"
+            "$$D_{\\mathbf{u}} f = \\nabla f \\cdot \\mathbf{u} = \\frac{8\\cdot 3 + 3\\cdot 4}{5} = \\frac{36}{5}$$\n\n"
+            "> **Ojo con:** " + _lorem(20, 30) + "\n\n```python\nimport math\nprint(math.sqrt(3**2 + 4**2))\n```\n\n¿Lo repasamos?")
+
+
 @app.on_event("startup")
 async def startup_event():
     init_db()
     inicializar_tabla_profesores()
     os.makedirs("uploads", exist_ok=True)
     # En segundo plano para no demorar el arranque del servidor
+    if MOCK_LLM:
+        print("\n*** MODO MAQUETA (MOCK_LLM=1): el chatbot responde con lorem ipsum, no se usa Ollama ni fichas. ***\n")
+        return
     app.state.warmup_task = asyncio.create_task(_precalentar_modelo())
 
 
 @app.get("/api/health")
 async def health():
     """[FIX] Lo usa run_runpod.ps1 para avisar si el backend o el modelo no están listos."""
+    if MOCK_LLM:
+        return {"status": "ok", "ollama_reachable": True, "model": "maqueta", "model_available": True, "fichas": None, "mock": True}
     try:
         nombres = _nombres_modelos(await ollama_async.list())
         return {
@@ -483,6 +535,28 @@ async def chat_endpoint(chat_data: ChatRequest, request: Request):
     # --- FICHAS DOCENTES (fuente principal) ---
     # Búsqueda en memoria sobre 63 fichas: tarda milisegundos, no hace falta un hilo aparte.
     session_id = limpiar_session_id(chat_data.session_id)
+    if MOCK_LLM:
+        async def generador_maqueta():
+            try:
+                texto = respuesta_maqueta(chat_data.pregunta, chat_data.confidence)
+            except Exception as e:
+                yield f"\n[Error en el servidor: {e}]"
+                return
+            await asyncio.sleep(0.4)   # "pensando" antes del primer token
+            partes = re.findall(r"\S+\s*", texto)
+            for i in range(0, len(partes), 3):
+                if await request.is_disconnected():
+                    return
+                yield "".join(partes[i:i + 3])
+                await asyncio.sleep(MOCK_DELAY)
+            try:
+                await loop.run_in_executor(
+                    executor, registrar_log, user_hash, chat_data.course_id, chat_data.role, "maqueta",
+                    chat_data.pregunta, texto, session_id, "maqueta", "", 0, None,
+                    NOMBRES_NIVEL.get(chat_data.confidence, str(chat_data.confidence)))
+            except Exception as e:
+                print(f"ERROR AL REGISTRAR LOG: {e}")
+        return StreamingResponse(generador_maqueta(), media_type="text/plain")
     historial, resumen_conv, previas = preparar_conversacion(chat_data.historial)
     print(f"--> [HISTORIAL] {len(historial)} mensajes recientes ({sum(len(m['content']) for m in historial)} caracteres)"
           + (f" + resumen de la sesión ({len(resumen_conv)} caracteres)" if resumen_conv else ""))

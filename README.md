@@ -269,3 +269,10 @@ npm run dev
 - **Fichas**: las repreguntas heredan el ejercicio vigente (incluyendo "volvamos al primer ejercicio" y repreguntas encadenadas); una ficha propia extra solo entra con puntaje ≥ `ABS_FICHA_EXTRA` (10).
 - **Logs**: nueva columna `nivel` (también en el CSV de `exportar_logs.py`).
 - **Pruebas**: `python3 scripts/test_sesiones_offline.py` (sin modelo) reproduce la sesión del piloto (`scripts/guion_piloto_13_11.json`) en los 3 niveles y verifica fichas, resumen, notas docentes y reglas. No evalúa la calidad de las respuestas del modelo: eso requiere probarlo en el pod.
+
+## Modo maqueta (trabajar la interfaz sin modelo)
+
+`run_ui.bat` (Windows, doble clic) o `./run_ui.sh` (Linux/macOS) levantan backend + frontend con `MOCK_LLM=1`: no hace falta Ollama, GPU ni modelo.
+El chatbot responde con lorem ipsum en streaming; el resto (sesiones, códigos, logs, feedback, LTI) funciona igual y las conversaciones se guardan en la base.
+Escribir en el chat **corta**, **media**, **larga**, **formato** (títulos, lista, LaTeX, código) o **error** fuerza ese tipo de respuesta; si no, el largo varía según la pregunta. `MOCK_DELAY` (segundos, por defecto 0.025) regula la velocidad del streaming.
+Para volver al chatbot real se usa `run_local` / `run_runpod` como siempre (sin `MOCK_LLM`).

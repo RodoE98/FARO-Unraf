@@ -9,31 +9,16 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as VisualizarfeedbackRouteImport } from './routes/visualizarfeedback'
-import { Route as ProfesorRouteImport } from './routes/profesor'
-import { Route as PanelRouteImport } from './routes/panel'
-import { Route as ChatbotRouteImport } from './routes/chatbot'
-import { Route as AuditoriaRouteImport } from './routes/auditoria'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuditoriaRouteImport } from './routes/auditoria'
+import { Route as ChatbotRouteImport } from './routes/chatbot'
+import { Route as PanelRouteImport } from './routes/panel'
+import { Route as ProfesorRouteImport } from './routes/profesor'
+import { Route as VisualizarfeedbackRouteImport } from './routes/visualizarfeedback'
 
-const VisualizarfeedbackRoute = VisualizarfeedbackRouteImport.update({
-  id: '/visualizarfeedback',
-  path: '/visualizarfeedback',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ProfesorRoute = ProfesorRouteImport.update({
-  id: '/profesor',
-  path: '/profesor',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PanelRoute = PanelRouteImport.update({
-  id: '/panel',
-  path: '/panel',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ChatbotRoute = ChatbotRouteImport.update({
-  id: '/chatbot',
-  path: '/chatbot',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuditoriaRoute = AuditoriaRouteImport.update({
@@ -41,9 +26,24 @@ const AuditoriaRoute = AuditoriaRouteImport.update({
   path: '/auditoria',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const ChatbotRoute = ChatbotRouteImport.update({
+  id: '/chatbot',
+  path: '/chatbot',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PanelRoute = PanelRouteImport.update({
+  id: '/panel',
+  path: '/panel',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfesorRoute = ProfesorRouteImport.update({
+  id: '/profesor',
+  path: '/profesor',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VisualizarfeedbackRoute = VisualizarfeedbackRouteImport.update({
+  id: '/visualizarfeedback',
+  path: '/visualizarfeedback',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -110,32 +110,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/visualizarfeedback': {
-      id: '/visualizarfeedback'
-      path: '/visualizarfeedback'
-      fullPath: '/visualizarfeedback'
-      preLoaderRoute: typeof VisualizarfeedbackRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/profesor': {
-      id: '/profesor'
-      path: '/profesor'
-      fullPath: '/profesor'
-      preLoaderRoute: typeof ProfesorRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/panel': {
-      id: '/panel'
-      path: '/panel'
-      fullPath: '/panel'
-      preLoaderRoute: typeof PanelRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/chatbot': {
-      id: '/chatbot'
-      path: '/chatbot'
-      fullPath: '/chatbot'
-      preLoaderRoute: typeof ChatbotRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auditoria': {
@@ -145,11 +124,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuditoriaRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/chatbot': {
+      id: '/chatbot'
+      path: '/chatbot'
+      fullPath: '/chatbot'
+      preLoaderRoute: typeof ChatbotRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/panel': {
+      id: '/panel'
+      path: '/panel'
+      fullPath: '/panel'
+      preLoaderRoute: typeof PanelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profesor': {
+      id: '/profesor'
+      path: '/profesor'
+      fullPath: '/profesor'
+      preLoaderRoute: typeof ProfesorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/visualizarfeedback': {
+      id: '/visualizarfeedback'
+      path: '/visualizarfeedback'
+      fullPath: '/visualizarfeedback'
+      preLoaderRoute: typeof VisualizarfeedbackRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
