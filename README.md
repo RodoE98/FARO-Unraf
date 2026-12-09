@@ -276,3 +276,11 @@ npm run dev
 El chatbot responde con lorem ipsum en streaming; el resto (sesiones, códigos, logs, feedback, LTI) funciona igual y las conversaciones se guardan en la base.
 Escribir en el chat **corta**, **media**, **larga**, **formato** (títulos, lista, LaTeX, código) o **error** fuerza ese tipo de respuesta; si no, el largo varía según la pregunta. `MOCK_DELAY` (segundos, por defecto 0.025) regula la velocidad del streaming.
 Para volver al chatbot real se usa `run_local` / `run_runpod` como siempre (sin `MOCK_LLM`).
+
+## Barra de chats anteriores (diciembre)
+
+- El **usuario** (ID numérico, `alumno-<ID>`) ahora es independiente de la **conversación** (código de chat): la primera de un usuario usa su mismo ID, las siguientes `<ID>-XXXXX`.
+- Barra lateral izquierda con los chats guardados del usuario (`GET /api/usuario/<ID>/sesiones`); en celular es un cajón («Mis chats»).
+- «Nuevo chat» abre otra conversación del mismo usuario. «Nuevo usuario (dev)» sigue generando un ID nuevo (herramienta de desarrollo).
+- «Ya tengo una ID» acepta un ID de usuario (abre su chat más reciente) o el código de un chat.
+- Se quitó el botón «Guardar configuración»: el nivel ya se aplicaba al hacer clic.

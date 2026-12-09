@@ -941,6 +941,29 @@ async def obtener_sesion(codigo: str):
         mensajes.append({"role": "ai", "text": respuesta})
     return {"session_id": sid, "mensajes": mensajes}
 
+@app.get("/api/usuario/{usuario_id}/sesiones")
+async def sesiones_de_usuario(usuario_id: str):
+    """Lista las conversaciones guardadas de un usuario (para la barra lateral del chat), la más reciente primero.
+    El usuario se identifica con el mismo ID numérico que usa el frontend (ej. 4821 -> user_id «alumno-4821»)."""
+    uid = re.sub(r"[^A-Za-z0-9]", "", usuario_id or "")[:20]
+    if not uid:
+        raise HTTPException(status_code=400, detail="ID inválido.")
+    user_hash = hashear_usuario(f"alumno-{uid}")
+    try:
+        conn = get_connection()
+        filas = conn.execute(
+            """SELECT c.session_id, MIN(c.timestamp), MAX(c.timestamp), COUNT(*),
+                      (SELECT pregunta FROM chat_logs c2 WHERE c2.user_id = c.user_id AND c2.session_id = c.session_id
+                       ORDER BY c2.id ASC LIMIT 1)
+               FROM chat_logs c WHERE c.user_id = ? AND c.session_id IS NOT NULL AND c.session_id != ''
+               GROUP BY c.session_id ORDER BY MAX(c.id) DESC LIMIT 100""", (user_hash,)).fetchall()
+        conn.close()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error al leer las conversaciones: {str(e)}")
+    return {"usuario": uid, "sesiones": [
+        {"session_id": r[0], "inicio": r[1], "ultimo": r[2], "mensajes": r[3], "titulo": (r[4] or "").strip()[:80]} for r in filas]}
+
+
 @app.get("/api/logs-maestros")
 async def obtener_logs_para_profesores(email_profesor: str):
     # Validamos primero con tu función local si es un profesor activo

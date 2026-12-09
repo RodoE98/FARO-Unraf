@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { BottomNav } from "@/components/BottomNav";
 import { Icon } from "@/components/Icon";
+import { ChatSidebar, type SesionGuardada } from "@/components/ChatSidebar";
 import { useLti } from "@/lib/lti-context";
 
 // Librerías para renderizar Markdown y Ecuaciones Matemáticas (LaTeX)
@@ -32,13 +33,16 @@ export const Route = createFileRoute("/chatbot")({
 });
 
 function StudentChat() {
-  const { user, messages, addMessage, sessionId, newSession, loadSession } = useLti();
+  const { user, messages, addMessage, userId, sessionId, newChat, newSession, loadSession } = useLti();
   const [input, setInput] = useState("");
   const [streamedText, setStreamedText] = useState(""); // 👈 Nuevo estado para el texto en tiempo real
   
   // Nivel pedagógico estricto para conectar con main.py (1: Principiante, 2: Intermedio, 3: Avanzado)
   const [confidence, setConfidence] = useState<number>(1);
-  const [saved, setSaved] = useState(false);
+  // Barra lateral: conversaciones guardadas del mismo usuario
+  const [sesiones, setSesiones] = useState<SesionGuardada[]>([]);
+  const [cargandoSesiones, setCargandoSesiones] = useState(false);
+  const [barraAbierta, setBarraAbierta] = useState(false); // cajón en celular
   const [codigoCopiado, setCodigoCopiado] = useState(false);
   // Retomar una conversación con su código (por ejemplo, desde otro dispositivo)
   const [retomando, setRetomando] = useState(false);
@@ -53,6 +57,29 @@ function StudentChat() {
   }, [messages]);
 
   const [sending, setSending] = useState(false);
+
+  const cargarSesiones = async (id: string = userId) => {
+    if (!id) return;
+    setCargandoSesiones(true);
+    try {
+      const base = import.meta.env.VITE_API_URL ?? "";
+      const res = await fetch(`${base}/api/usuario/${encodeURIComponent(id)}/sesiones`);
+      if (res.ok) {
+        const data = await res.json();
+        setSesiones(data.sesiones ?? []);
+      }
+    } catch {
+      // Sin conexión: la barra queda como estaba.
+    } finally {
+      setCargandoSesiones(false);
+    }
+  };
+
+  useEffect(() => {
+    setSesiones([]);
+    cargarSesiones(userId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
 
   // Cada envío tiene un número; "Nuevo usuario" lo avanza y cancela lo que esté en curso, para que la respuesta
   // pendiente del usuario anterior no aparezca en el chat del siguiente.
@@ -123,6 +150,7 @@ const send = async () => {
       // ✨ Cuando el bucle termina, guardamos el mensaje completo en el historial global
       addMessage({ role: "ai", text: textoAcumulado, inReplyTo: userMsg.id });
       setStreamedText(""); // Limpiamos el temporal
+      setTimeout(() => cargarSesiones(), 800); // el backend guarda el chat justo al terminar: se refresca la barra lateral
 
     } catch (err) {
       if (envioActual.current !== miEnvio) return; // cancelado por "Nuevo usuario": no se muestra nada
@@ -147,9 +175,9 @@ const send = async () => {
   };
 
   const copiarCodigo = async () => {
-    if (!sessionId) return;
+    if (!userId) return;
     try {
-      await navigator.clipboard.writeText(sessionId);
+      await navigator.clipboard.writeText(userId);
       setCodigoCopiado(true);
       setTimeout(() => setCodigoCopiado(false), 2000);
     } catch {
@@ -157,12 +185,36 @@ const send = async () => {
     }
   };
 
-  // Sin condiciones: funciona siempre, incluso mientras el modelo está respondiendo.
-  const nuevaConversacion = () => {
+  // Sin condiciones: funcionan siempre, incluso mientras el modelo está respondiendo.
+  // Nuevo chat: otra conversación del MISMO usuario.
+  const nuevoChat = () => {
+    cancelarEnCurso();
+    setRetomando(false);
+    setErrorCodigo("");
+    newChat();
+  };
+
+  // Nuevo usuario (herramienta de desarrollo): ID nuevo y conversación vacía.
+  const nuevoUsuario = () => {
     cancelarEnCurso();
     setRetomando(false);
     setErrorCodigo("");
     newSession();
+  };
+
+  // Abre un chat anterior de la barra lateral (mismo usuario).
+  const abrirChat = async (codigo: string) => {
+    if (codigo === sessionId) return;
+    try {
+      const base = import.meta.env.VITE_API_URL ?? "";
+      const res = await fetch(`${base}/api/sesion/${encodeURIComponent(codigo)}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      cancelarEnCurso();
+      loadSession(data.session_id, data.mensajes);
+    } catch {
+      setErrorCodigo("No pude abrir ese chat. Probá de nuevo.");
+    }
   };
 
   const retomarConversacion = async () => {
@@ -175,7 +227,18 @@ const send = async () => {
     setErrorCodigo("");
     try {
       const base = import.meta.env.VITE_API_URL ?? "";
-      const res = await fetch(`${base}/api/sesion/${encodeURIComponent(codigo)}`);
+      // 1) ID de usuario ("4821"): se adopta ese usuario y se abre su chat más reciente.
+      // 2) Código de un chat ("4821-K3F9Q"): se abre ese chat y se adopta su usuario (lo que va antes del guion).
+      const usuario = codigo.split("-")[0];
+      let chat = codigo;
+      if (!codigo.includes("-")) {
+        const r = await fetch(`${base}/api/usuario/${encodeURIComponent(usuario)}/sesiones`);
+        if (r.ok) {
+          const d = await r.json();
+          if (d.sesiones?.length) chat = d.sesiones[0].session_id;
+        }
+      }
+      const res = await fetch(`${base}/api/sesion/${encodeURIComponent(chat)}`);
       if (res.status === 404) {
         setErrorCodigo("No encontré ninguna conversación con ese ID.");
         return;
@@ -183,17 +246,12 @@ const send = async () => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       cancelarEnCurso();
-      loadSession(data.session_id, data.mensajes);
+      loadSession(data.session_id, data.mensajes, usuario);
       setRetomando(false);
       setCodigoIngresado("");
     } catch {
       setErrorCodigo("No pude conectarme con el servidor. Probá de nuevo.");
     }
-  };
-
-  const save = () => {
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
   };
 
   const obtenerNombreNivel = (nivel: number) => {
@@ -204,19 +262,33 @@ const send = async () => {
 
 return (
     <div className="min-h-screen bg-surface pb-32 md:pb-12">
-      <AppHeader anonymousId={sessionId || "…"} />
+      <AppHeader anonymousId={userId || "…"} />
 
-      <main className="pt-24 px-4 md:px-20 max-w-4xl mx-auto flex flex-col gap-6">
+      <ChatSidebar
+        sesiones={sesiones}
+        sessionId={sessionId}
+        cargando={cargandoSesiones}
+        abierta={barraAbierta}
+        onCerrar={() => setBarraAbierta(false)}
+        onNuevoChat={nuevoChat}
+        onElegir={abrirChat}
+      />
+
+      <main className="pt-24 px-4 md:pl-72 md:pr-8 max-w-4xl md:max-w-none mx-auto flex flex-col gap-6">
+       <div className="w-full max-w-4xl mx-auto flex flex-col gap-6">
         <section>
           <p className="text-on-surface-variant">
             Tu identificador anónimo:{" "}
-            <span className="font-bold text-primary">#{sessionId || "…"}</span>
+            <span className="font-bold text-primary">#{userId || "…"}</span>
           </p>
           {/* ID del usuario / conversación: el alumno lo anota en las actividades y encuestas para que se pueda vincular */}
           <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-outline-variant/60 bg-white/70 px-4 py-3">
             <div className="flex flex-col mr-auto">
-              <span className="text-xs text-on-surface-variant">Tu ID (usuario y conversación)</span>
-              <span className="font-mono text-lg font-bold tracking-wider text-primary select-all">{sessionId || "…"}</span>
+              <span className="text-xs text-on-surface-variant">Tu ID de usuario</span>
+              <span className="font-mono text-lg font-bold tracking-wider text-primary select-all">{userId || "…"}</span>
+              <span className="text-xs text-on-surface-variant">
+                Chat: <span className="font-mono select-all">{sessionId || "…"}</span>
+              </span>
             </div>
             <button
               type="button"
@@ -228,11 +300,29 @@ return (
             </button>
             <button
               type="button"
-              onClick={nuevaConversacion}
+              onClick={() => setBarraAbierta(true)}
+              className="md:hidden inline-flex items-center gap-1 rounded-full border border-outline-variant px-3 py-2 text-sm text-on-surface-variant hover:bg-surface-container-highest"
+            >
+              <Icon name="menu" />
+              Mis chats
+            </button>
+            <button
+              type="button"
+              onClick={nuevoChat}
               className="inline-flex items-center gap-1 rounded-full bg-primary px-4 py-2 text-sm font-medium text-on-primary active:scale-[0.98]"
             >
+              <Icon name="add" />
+              Nuevo chat
+            </button>
+            {/* Sólo para desarrollo: genera un usuario (ID) nuevo. No va en la versión final. */}
+            <button
+              type="button"
+              onClick={nuevoUsuario}
+              title="Solo desarrollo: genera un ID de usuario nuevo"
+              className="inline-flex items-center gap-1 rounded-full px-2 py-2 text-xs text-on-surface-variant/70 hover:bg-surface-container-highest"
+            >
               <Icon name="person_add" />
-              Nuevo usuario
+              Nuevo usuario (dev)
             </button>
             <button
               type="button"
@@ -249,7 +339,7 @@ return (
                     value={codigoIngresado}
                     onChange={(e) => setCodigoIngresado(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter") retomarConversacion(); }}
-                    placeholder="Ej. 4821" inputMode="numeric"
+                    placeholder="Ej. 4821" inputMode="text"
                     className="min-w-0 flex-1 rounded-full border border-outline-variant bg-white px-4 py-2 font-mono uppercase tracking-wider outline-none focus:border-primary"
                   />
                   <button
@@ -394,14 +484,6 @@ return (
               3. Avanzado
             </button>
           </div>
-
-          <button
-            onClick={save}
-            className="w-full py-4 bg-primary text-on-primary rounded-xl font-bold flex items-center justify-center gap-2 shadow-md hover:bg-primary-container active:scale-[0.98] transition-all"
-          >
-            <Icon name={saved ? "check_circle" : "save"} filled={saved} />
-            {saved ? "CONFIGURACIÓN GUARDADA" : "GUARDAR CONFIGURACIÓN"}
-          </button>
         </section>
 
         <section className="text-center py-6">
@@ -409,6 +491,7 @@ return (
             "La educación es el encendido de una llama, no el llenado de un recipiente."
           </p>
         </section>
+       </div>
       </main>
 
       <BottomNav />

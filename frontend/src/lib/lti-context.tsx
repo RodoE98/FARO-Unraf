@@ -23,12 +23,16 @@ type LtiContextValue = {
   messages: ChatMessage[];
   addMessage: (m: Omit<ChatMessage, "id">) => ChatMessage;
   resetMessages: () => void;
-  /** ID del usuario / conversación actual (ej. "4821"). Cambia con cada "Nuevo usuario". */
+  /** ID numérico del usuario (ej. "4821"; el backend lo ve como «alumno-4821»). Cambia sólo con "Nuevo usuario". */
+  userId: string;
+  /** Código de la conversación actual. La primera de un usuario usa su mismo ID (ej. "4821"); las siguientes "4821-K3F9Q". */
   sessionId: string;
-  /** Empieza de cero: vacía el chat y genera un ID nuevo que no esté en uso. */
+  /** Nuevo chat: vacía la pantalla y abre otra conversación del MISMO usuario. */
+  newChat: () => void;
+  /** Genera un usuario nuevo (ID nuevo que no esté en uso) con su primera conversación vacía. Herramienta de desarrollo. */
   newSession: () => void;
-  /** Retoma una conversación guardada (por ejemplo desde otro dispositivo): adopta su ID y carga sus mensajes. */
-  loadSession: (code: string, msgs: { role: "user" | "ai"; text: string }[]) => void;
+  /** Abre una conversación guardada: carga sus mensajes y, si se indica `usuario`, adopta ese usuario. */
+  loadSession: (code: string, msgs: { role: "user" | "ai"; text: string }[], usuario?: string) => void;
 };
 
 // Simulated LTI launch payload
@@ -86,6 +90,11 @@ async function generarIdLibre(candidato: string = generarId()): Promise<string> 
   return id;
 }
 
+/** Código de una conversación nueva de un usuario ya existente: "<ID>-<5 caracteres>" (único y dentro de los 40 permitidos). */
+function codigoChatNuevo(userId: string): string {
+  return `${userId}-${Math.random().toString(36).slice(2, 7).toUpperCase().padEnd(5, "X")}`;
+}
+
 function uid() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -97,10 +106,12 @@ export function LtiProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<LtiUser>(DEFAULT_LTI_USER);
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
   const [sessionId, setSessionId] = useState<string>("");
+  const [userId, setUserId] = useState<string>("");
 
   useEffect(() => {
     const inicial = generarId();
     setSessionId(inicial);
+    setUserId(inicial);
     setUser((u) => ({ ...u, user_id: idDeUsuario(inicial) }));
     // Verifica en segundo plano que no esté en uso; si lo está y todavía no se escribió nada, se cambia por otro.
     let vigente = true;
@@ -110,6 +121,7 @@ export function LtiProvider({ children }: { children: ReactNode }) {
         if (actual !== inicial) return actual;
         return libre;
       });
+      setUserId((actual) => (actual === inicial ? libre : actual));
       setUser((u) => (u.user_id === idDeUsuario(inicial) ? { ...u, user_id: idDeUsuario(libre) } : u));
     });
     return () => { vigente = false; };
@@ -129,23 +141,34 @@ export function LtiProvider({ children }: { children: ReactNode }) {
     const id = generarId();
     setMessages([WELCOME]);
     setSessionId(id);
+    setUserId(id);
     setUser((u) => ({ ...u, user_id: idDeUsuario(id) }));
     generarIdLibre(id).then((libre) => {
       if (libre === id) return;
       setSessionId((actual) => (actual === id ? libre : actual));
+      setUserId((actual) => (actual === id ? libre : actual));
       setUser((u) => (u.user_id === idDeUsuario(id) ? { ...u, user_id: idDeUsuario(libre) } : u));
     });
   }, []);
 
-  const loadSession = useCallback((code: string, msgs: { role: "user" | "ai"; text: string }[]) => {
+  // Nuevo chat del mismo usuario: no cambia user_id, sólo el código de la conversación.
+  const newChat = useCallback(() => {
+    setMessages([WELCOME]);
+    setSessionId(codigoChatNuevo(userId));
+  }, [userId]);
+
+  const loadSession = useCallback((code: string, msgs: { role: "user" | "ai"; text: string }[], usuario?: string) => {
     setMessages([WELCOME, ...msgs.map((m) => ({ id: uid(), role: m.role, text: m.text }))]);
     setSessionId(code);
-    setUser((u) => ({ ...u, user_id: idDeUsuario(code) }));
+    if (usuario) {
+      setUserId(usuario);
+      setUser((u) => ({ ...u, user_id: idDeUsuario(usuario) }));
+    }
   }, []);
 
   const value = useMemo(
-    () => ({ user, setUser, messages, addMessage, resetMessages, sessionId, newSession, loadSession }),
-    [user, messages, addMessage, resetMessages, sessionId, newSession, loadSession],
+    () => ({ user, setUser, messages, addMessage, resetMessages, userId, sessionId, newChat, newSession, loadSession }),
+    [user, messages, addMessage, resetMessages, userId, sessionId, newChat, newSession, loadSession],
   );
 
   return <LtiContext.Provider value={value}>{children}</LtiContext.Provider>;
