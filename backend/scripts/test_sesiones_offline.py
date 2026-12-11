@@ -72,12 +72,14 @@ def fichas_de(usuario):
     return re.findall(r"\[FICHA ([A-Z]+-\d+)", usuario)
 
 
-GUION = json.load(open(os.path.join(BASE, "scripts", "guion_piloto_13_11.json"), encoding="utf-8"))
-MARCAS = {1: ("NIVEL PRINCIPIANTE", "Idea en palabras"), 2: ("NIVEL INTERMEDIO", "ANTES de reemplazar"), 3: ("NIVEL AVANZADO", "hipótesis EXACTAS")}
+import glob
+GUIONES = [json.load(open(f, encoding="utf-8")) for f in sorted(glob.glob(os.path.join(BASE, "scripts", "guion_piloto_*.json")))]
+MARCAS = {1: ("NIVEL PRINCIPIANTE", "Idea en palabras"), 2: ("NIVEL INTERMEDIO", "**Fórmula y condiciones**"), 3: ("NIVEL AVANZADO", "**Definición e hipótesis**")}
 
 with TestClient(main.app) as c:
-    for nivel, sesion in ((1, 18229), (2, 7560), (3, 13791)):
-        print(f"\n=== Nivel {nivel} (sesion {sesion}) ===")
+    for g_idx, GUION in enumerate(GUIONES):
+      for nivel, sesion in ((1, 1000 + g_idx * 10 + 1), (2, 1000 + g_idx * 10 + 2), (3, 1000 + g_idx * 10 + 3)):
+        print(f"\n=== Guion {g_idx + 1}, nivel {nivel} (sesion {sesion}) ===")
         hist = []
         for i, t in enumerate(GUION["turnos"], 1):
             sysm, usr = turno(c, sesion, nivel, t["pregunta"], hist)
@@ -92,6 +94,10 @@ with TestClient(main.app) as c:
                     check(all(x in f for x in valor), f"t{i} fichas {f} incluyen {valor}")
                 elif clave == "fichas_no_incluyen":
                     check(not any(x in f for x in valor), f"t{i} fichas {f} NO incluyen {valor}")
+                elif clave == "historial_contiene":
+                    todo = " ".join(m["content"] for m in VISTO["messages"])
+                    for x in valor:
+                        check(x in todo, f"t{i} el modelo recibe «{x[:40]}» (historial o resumen)")
                 elif clave == "hay_fichas":
                     check(bool(f), f"t{i} recupera fichas ({f})")
                 elif clave == "system_contiene":

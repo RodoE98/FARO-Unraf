@@ -284,3 +284,10 @@ Para volver al chatbot real se usa `run_local` / `run_runpod` como siempre (sin 
 - «Nuevo chat» abre otra conversación del mismo usuario. «Nuevo usuario (dev)» sigue generando un ID nuevo (herramienta de desarrollo).
 - «Ya tengo una ID» acepta un ID de usuario (abre su chat más reciente) o el código de un chat.
 - Se quitó el botón «Guardar configuración»: el nivel ya se aplicaba al hacer clic.
+
+## Cambios tras las pruebas del 29/11
+
+- **Niveles**: Intermedio y Avanzado ahora tienen encabezados obligatorios (Intermedio: *Fórmula y condiciones / Resolución / Interpretación y conexión / Verificación*; Avanzado: *Definición e hipótesis / Justificación / Resolución / Casos límite y generalización*, con las implicaciones escritas como A ⇒ B y la distinción necesaria/suficiente). Además, justo antes de la pregunta se agrega un recordatorio del formato del nivel (el modelo sigue mejor lo que está cerca de la pregunta).
+- **Salvaguarda `DIFERENCIABILIDAD`** (en `busqueda_fichas.py`): C¹ ⇒ diferenciable (suficiente, no necesaria); diferenciable ⇒ continua y existen las direccionales; parciales o direccionales existentes no alcanzan (contraejemplo x²y/(x²+y²)). Prohíbe decir que la continuidad de las parciales es «necesaria».
+- **Fichas**: «dirección/direccional» ya no se confunde con «directa» (antes entraba MV-10 por sustitución directa); alias para «diferenciable» → PAR-07 y para «en qué dirección crece más rápido» → DIR-04; un mensaje que define una función nueva («g(x,y) = …») ya no hereda fichas del ejercicio anterior; «volvamos al primer ejercicio» se ancla al primer ejercicio y suma la ficha del concepto que se pregunta; el corrector de erratas no convierte plurales («diferenciales») en otra palabra.
+- **Pruebas**: `scripts/guion_piloto_29_11.json` (sesiones del 29/11) se suma al del 13/11 en `test_sesiones_offline.py`. Nuevo `scripts/regresion_modelo.py`: repite los guiones contra un backend con el modelo real y revisa estructura por nivel, vector nulo, necesaria/suficiente y similitud entre niveles (guarda las respuestas en `scripts/regresion_modelo_salida.json`).

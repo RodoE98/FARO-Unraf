@@ -70,7 +70,11 @@ ALIAS_SIMETRICO = [
 ]
 # Como lo dicen los alumnos vs. como figura en las fichas. Solo se aplica a la CONSULTA.
 ALIAS_CONSULTA = [
-    (r"\bmaxim\w*|\bminim\w*", " extremo "),   # "maximos y minimos" -> fichas de extremos
+    (r"\bmaxim\w*|\bminim\w*", " extremo "),
+    # "en que direccion crece mas rapido la funcion" = DIR-04 (Direccion de maximo crecimiento)
+    (r"\bcrec\w*\W+(?:\w+\W+){0,2}?(?:mas\W+)?rapid\w*|\bmaximo crecimiento|\bcrecimiento maximo", " direccion de maximo crecimiento gradiente "),
+    # "es diferenciable?", "condicion necesaria o suficiente para la diferenciabilidad" -> ficha PAR-07 (Diferenciabilidad y continuidad)
+    (r"\bdiferenciab\w*|\bdiferenciar\w*", " diferenciabilidad y continuidad "),   # "maximos y minimos" -> fichas de extremos
     # "como cambia la funcion en la direccion del vector v=(3,4)" = derivada direccional (sin decir el nombre)
     (r"\bcambi\w*\W+(?:\w+\W+){0,8}?(?:funcion|f)\W+(?:\w+\W+){0,6}?direcci\w*|\bdirecci\w*\W+(?:del?\W+)?(?:la\W+)?(?:del?\W+)?vector\w*", " derivada direccional "),
 ]
@@ -135,6 +139,9 @@ def corregir_erratas(texto):
         w = m.group(0)
         if len(w) < 5 or w in conocidas or w in STOPWORDS:
             return w
+        # plural/forma de una palabra conocida ("diferenciales" <- "diferencial"): no es una errata
+        if w.endswith("es") and w[:-2] in conocidas or w.endswith("s") and w[:-1] in conocidas:
+            return w
         if len(w) >= 8:     # palabras largas: parecido general
             cerca = difflib.get_close_matches(w, vocab, n=1, cutoff=0.82)
             return cerca[0] if cerca else w
@@ -148,6 +155,8 @@ def corregir_erratas(texto):
 def raiz(palabra):
     if len(palabra) > 3 and palabra.endswith("s"):
         palabra = palabra[:-1]
+    if palabra.startswith("direcci"):
+        return "direcc"   # "direccion/direccional" no debe confundirse con "directa/directo" (sustitucion directa)
     return palabra[:STEM_LEN]
 
 
@@ -350,6 +359,18 @@ SALVAGUARDAS = [
                  "No afirmes que «vale cero»: aunque el producto escalar ∇f·(0,0) da 0, ese número no es una derivada direccional "
                  "(no mide cómo cambia f en ninguna dirección). Tampoco digas que es cero «en cualquier dirección unitaria»: "
                  "para cada dirección unitaria u el valor es ∇f·u y, en general, no es cero. No lo expliques con límites inventados."),
+    },
+    {
+        "id": "DIFERENCIABILIDAD",
+        "todas": [r"diferenciab", r"necesari|suficient|asegur|garantiz|alcanza|implica|requier|condicion|continu|parcial|direccional|existen"],
+        "nota": ("Relaciones correctas entre diferenciabilidad, continuidad y derivadas (no las inviertas): "
+                 "(1) Si las derivadas parciales EXISTEN Y SON CONTINUAS en un entorno del punto (f de clase C¹), ENTONCES f es diferenciable: "
+                 "es una condición SUFICIENTE, NO necesaria (por ejemplo f(x,y)=(x²+y²)·sen(1/(x²+y²)), f(0,0)=0 es diferenciable en el origen y sus parciales NO son continuas allí). "
+                 "(2) Si f es diferenciable en un punto, ENTONCES es continua allí, existen todas sus derivadas direccionales y D_u f = ∇f·u (esto es lo que SÍ es necesario). "
+                 "(3) Que existan las derivadas parciales, o incluso todas las derivadas direccionales, NO garantiza la diferenciabilidad "
+                 "(contraejemplo: f(x,y)=x²y/(x²+y²), f(0,0)=0 tiene todas las direccionales en el origen, pero no es diferenciable porque D_u f no es lineal en u). "
+                 "(4) Nunca digas que la continuidad de las derivadas parciales es «necesaria» ni «requerida» para la diferenciabilidad: solo es suficiente. "
+                 "(5) Cuando uses «necesario» o «suficiente», decí explícitamente cuál es la implicación (A ⇒ B) para no confundirlos."),
     },
     {
         "id": "GRAD-CERO",

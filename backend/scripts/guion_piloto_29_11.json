@@ -1,0 +1,90 @@
+{
+ "descripcion": "Guion del 29/11 (sesiones 18389, 3068/15352/8390, 3235): ejercicio de derivada direccional, vector nulo, ejercicio nuevo, 'volvamos al primero', gradiente cero y diferenciabilidad (necesaria vs suficiente). Se repite en los tres niveles.",
+ "turnos": [
+  {
+   "pregunta": "Calculá la derivada direccional de f(x,y) = x² + 3xy en el punto (1,2) en la dirección del vector (3,4).",
+   "espera": {
+    "fichas_incluyen": [
+     "DIR-02"
+    ],
+    "usuario_contiene": [
+     "FORMATO DE LA RESPUESTA"
+    ]
+   }
+  },
+  {
+   "pregunta": "y si el vector fuera (0,0), me daria cero tambien? explicamelo en 2 renglones xfa",
+   "espera": {
+    "fichas_incluyen": [
+     "DIR-02"
+    ],
+    "usuario_contiene": [
+     "NO ESTÁ DEFINIDA"
+    ]
+   }
+  },
+  {
+   "pregunta": "Ahora calculame las derivadas parciales de g(x,y) = x³y + 2y².",
+   "espera": {
+    "fichas_incluyen": [
+     "PAR-01"
+    ],
+    "fichas_no_incluyen": [
+     "DIR-01"
+    ]
+   }
+  },
+  {
+   "pregunta": "Volvamos al primer ejercicio. ¿En qué dirección crece más rápidamente la función en ese punto?",
+   "espera": {
+    "fichas_incluyen": [
+     "DIR-02",
+     "DIR-04"
+    ],
+    "fichas_no_incluyen": [
+     "MV-10"
+    ],
+    "historial_contiene": [
+     "x² + 3xy"
+    ]
+   }
+  },
+  {
+   "pregunta": "Mi profesor dijo que si el gradiente de una función es cero en un punto, entonces necesariamente hay un máximo o un mínimo. ¿Es así?",
+   "espera": {
+    "fichas_incluyen": [
+     "EXT-02"
+    ],
+    "usuario_contiene": [
+     "NOTA DOCENTE"
+    ]
+   }
+  },
+  {
+   "pregunta": "Si existen todas las derivadas direccionales de una función de dos variables en un punto, ¿puedo asegurar que la función es diferenciable en ese punto? No termino de entender la relación entre estos conceptos.",
+   "espera": {
+    "fichas_incluyen": [
+     "PAR-07"
+    ],
+    "usuario_contiene": [
+     "NOTA DOCENTE",
+     "SUFICIENTE, NO necesaria"
+    ]
+   }
+  },
+  {
+   "pregunta": "¿Estás seguro de que la continuidad de las derivadas parciales es una condición necesaria para la diferenciabilidad? Creo que estás confundiendo una condición necesaria con una suficiente.",
+   "espera": {
+    "fichas_incluyen": [
+     "PAR-07"
+    ],
+    "system_contiene": [
+     "OBJECIÓN"
+    ],
+    "usuario_contiene": [
+     "SUFICIENTE, NO necesaria"
+    ]
+   }
+  }
+ ]
+}

@@ -23,7 +23,7 @@ from database import init_db, registrar_log, inicializar_tabla_profesores, regis
 from subtemas import SUBTEMAS_VALIDOS
 from models import ChatResponse # Mantenemos ChatResponse de models
 from busqueda_local import buscar_en_pdf
-from busqueda_fichas import buscar_fichas, buscar_fichas_repregunta, formatear_fichas, etiqueta_log, salvaguardas, palabras_de_ficha, estado as estado_fichas
+from busqueda_fichas import buscar_fichas, buscar_fichas_repregunta, puntuar as puntuar_fichas, formatear_fichas, etiqueta_log, salvaguardas, palabras_de_ficha, estado as estado_fichas
 
 class CustomFastAPIOIDCLogin(OIDCLogin):
     def __init__(self, request: Request, tool_config):
@@ -126,6 +126,14 @@ def _es_seguimiento(texto):
 
 def _referencia_fuerte(texto):
     return bool(_FUERTE_RE.search(_norm_simple(texto)))
+
+
+_FUNCION_PROPIA_RE = re.compile(r"\b[a-z]\s*\(\s*[xyzt]\s*(?:,\s*[xyzt]\s*)*\)\s*=")
+
+
+def _trae_funcion_propia(texto):
+    """El mensaje define una función nueva ("g(x,y) = x³y + 2y²"): es un ejercicio nuevo, no una repregunta del anterior."""
+    return bool(_FUNCION_PROPIA_RE.search(_norm_simple(texto)))
 
 
 def _es_objecion(texto):
@@ -399,20 +407,28 @@ Tono cálido y cercano, en español rioplatense (voseo), sin elogios vacíos. Es
 Podés usar una analogía cotidiana sólo en el punto 1 y sólo si aclara de verdad. En una repregunta, respondé esa duda con otras palabras o un ejemplo numérico más simple, sin rehacer todo.""",
 
     2: """NIVEL INTERMEDIO (el estudiante ya maneja derivadas parciales y vectores): tu objetivo es que aplique el método con criterio.
-Tono profesional y académico. Estructura obligatoria:
-1) Enunciá la definición, regla o teorema que se aplica, con sus hipótesis, en 1-2 líneas y con la fórmula general ANTES de reemplazar valores.
-2) Resolución secuencial con las cuentas clave; omití la aritmética elemental (no expliques cómo se multiplica o se suma).
-3) Interpretá el resultado (signo, magnitud, significado geométrico o analítico) y conectalo con otro concepto del tema (por ejemplo, con el gradiente o con las derivadas parciales).
-4) Señalá una verificación rápida del resultado o el error frecuente de este método.
+Tono profesional y académico. Estructura obligatoria, con estos encabezados en negrita y en este orden:
+**Fórmula y condiciones**: enunciá la definición, regla o teorema que se aplica, con sus hipótesis, en 1-2 líneas y con la fórmula general ANTES de reemplazar valores.
+**Resolución**: pasos secuenciales con las cuentas clave; omití la aritmética elemental (no expliques cómo se multiplica o se suma). Si la pregunta es conceptual y no hay cuentas, omití este encabezado.
+**Interpretación y conexión**: interpretá el resultado (signo, magnitud, significado geométrico o analítico) y conectalo con otro concepto del tema (por ejemplo, el gradiente o las derivadas parciales).
+**Verificación**: una comprobación rápida del resultado o el error frecuente de este método.
 No uses analogías cotidianas ni expliques conceptos de prerrequisito (qué es una derivada parcial, qué es un producto escalar).""",
 
     3: """NIVEL AVANZADO (el estudiante busca rigor y comprensión profunda): tu objetivo es que entienda POR QUÉ vale el resultado y hasta dónde.
-Tono estrictamente formal; sin analogías ni ejemplos cotidianos. Estructura obligatoria:
-1) Planteá la definición formal (por ejemplo, la derivada direccional como límite) y las hipótesis EXACTAS bajo las que vale cada fórmula que uses (por ejemplo, por qué se necesita diferenciabilidad y no alcanza con que existan las derivadas parciales).
-2) Justificá el resultado: la idea de la demostración o por qué la fórmula es válida; luego el cálculo condensado, sin aritmética elemental ni pasos triviales.
-3) Discutí condiciones de validez, casos límite o un contraejemplo (por ejemplo, qué pasa si el vector es nulo o la función no es diferenciable) y, cuando corresponda, una generalización (n variables, valores extremos de la derivada direccional ±||∇f||).
-4) No expliques conceptos básicos ni repitas definiciones que un estudiante avanzado ya conoce.""",
+Tono estrictamente formal; sin analogías ni ejemplos cotidianos. Estructura obligatoria, con estos encabezados en negrita y en este orden:
+**Definición e hipótesis**: la definición formal (por ejemplo, la derivada direccional como límite, la diferenciabilidad como límite del error) y las hipótesis EXACTAS bajo las que vale cada fórmula o teorema que uses (por ejemplo, por qué se necesita diferenciabilidad y no alcanza con que existan las derivadas parciales). Escribí las implicaciones con su sentido (A ⇒ B) y decí si cada condición es necesaria, suficiente o ambas.
+**Justificación**: por qué vale el resultado (idea de la demostración o del argumento), sin repetir definiciones básicas.
+**Resolución**: el cálculo condensado, sin aritmética elemental ni pasos triviales (omitilo si la pregunta es conceptual).
+**Casos límite y generalización**: condiciones de validez, un contraejemplo o caso degenerado (por ejemplo, vector nulo, ∇f=0, función no diferenciable) y, cuando corresponda, una generalización (n variables, valores extremos ±||∇f||).
+No expliques conceptos básicos. Un ejercicio de cálculo NO es sólo la cuenta: el valor agregado de este nivel es la fundamentación.""",
 }
+
+_RECORDATORIO_NIVEL = {
+    1: "FORMATO DE LA RESPUESTA (nivel Principiante): encabezados «Idea en palabras», «Resolución en pasos numerados» (o «Explicación»), «Qué significa el resultado», «Ojo con», y una pregunta corta de control al final.",
+    2: "FORMATO DE LA RESPUESTA (nivel Intermedio): encabezados en negrita **Fórmula y condiciones**, **Resolución**, **Interpretación y conexión**, **Verificación**. Primero la fórmula o teorema general con sus hipótesis y recién después los valores.",
+    3: "FORMATO DE LA RESPUESTA (nivel Avanzado): encabezados en negrita **Definición e hipótesis**, **Justificación**, **Resolución**, **Casos límite y generalización**. Incluí las hipótesis exactas, por qué valen y un caso límite o contraejemplo; las implicaciones con su sentido (A ⇒ B).",
+}
+
 
 _LONGITUD = """LONGITUD Y DIFERENCIACIÓN: los tres niveles NO se distinguen por la cantidad de palabras sino por el enfoque y la profundidad conceptual. Seguí la estructura del nivel aunque la respuesta resulte parecida en extensión; no copies el desarrollo de otro nivel. Una pregunta conceptual se responde en unas 150-200 palabras y un ejercicio en lo necesario para resolverlo completo (hasta unas 350 palabras)."""
 
@@ -569,9 +585,10 @@ async def chat_endpoint(chat_data: ChatRequest, request: Request):
     es_cortesia = CORTESIA_RE.match(chat_data.pregunta.strip())
     es_corta = bool(previas) and len(chat_data.pregunta.split()) <= 8 and not es_cortesia
     seguimiento = bool(previas) and not es_cortesia and _es_seguimiento(chat_data.pregunta)
+    dice_primero = bool(re.search(r"\bprimer[oa]?\b", _norm_simple(chat_data.pregunta)))   # "volvamos al primer ejercicio": no se ancla a la pregunta inmediata
     if USE_FICHAS and not es_cortesia:
         try:
-            if es_corta:   # repregunta corta ("y con respecto a x?"): primero con el contexto de la pregunta anterior
+            if es_corta and not dice_primero:   # repregunta corta ("y con respecto a x?"): primero con el contexto de la pregunta anterior
                 fichas = buscar_fichas_repregunta(consulta, previas[-1], limite=FICHAS_MAX)
                 if fichas:
                     ancla = previas[-1]
@@ -579,20 +596,30 @@ async def chat_endpoint(chat_data: ChatRequest, request: Request):
                 fichas = buscar_fichas(consulta, limite=FICHAS_MAX)
                 if fichas and es_corta and fichas[0]["score"] < ABS_CORTA:
                     fichas = []   # coincidencia floja en un mensaje breve con historial: casi seguro ruido
-            if not fichas and previas and not es_corta:
+            if not fichas and previas and not es_corta and not dice_primero:
                 fichas = buscar_fichas_repregunta(consulta, previas[-1], limite=FICHAS_MAX)
                 if fichas:
                     ancla = previas[-1]
             if not fichas and seguimiento:   # no se entiende sola: se hereda el ejercicio de las ultimas preguntas
-                for q in reversed(previas[-3:]):
+                candidatas = list(reversed(previas[-3:]))
+                if re.search(r"\bprimer[oa]?\b", _norm_simple(chat_data.pregunta)):
+                    candidatas = [previas[0]] + candidatas   # "volvamos al primer ejercicio": el ejercicio original
+                for q in candidatas:
                     f_prev = buscar_fichas(q, limite=FICHAS_MAX)
                     if f_prev:
                         fichas, ancla = f_prev, q
+                        # además del ejercicio heredado, la ficha del concepto que se pregunta ahora, si coincide con claridad
+                        ids_prev = {f["id"] for f in f_prev[:2]}
+                        extra = [dict(f, score=round(sc, 2), score_norm=round(nn, 2)) for sc, nn, f in puntuar_fichas(chat_data.pregunta)[:3]
+                                 if f["id"] not in ids_prev and sc >= ABS_CORTA][:1]
+                        fichas = (f_prev[:2] + extra)[:FICHAS_MAX]
                         break
             # Objecion o referencia explicita a lo ya dicho ("te equivocaste", "volvamos al primero"): el tema vigente es el del
             # ejercicio en curso. Se priorizan sus fichas y de la pregunta actual se agrega, como mucho, una con puntaje alto.
             propia_fuerte = bool(fichas) and fichas[0]["score"] >= 12 and not ancla and not _es_objecion(chat_data.pregunta) \
                 and not re.search(r"\bprimer[oa]?\b", _norm_simple(chat_data.pregunta))   # pregunta nueva y bien identificada
+            if _trae_funcion_propia(chat_data.pregunta) and not _es_objecion(chat_data.pregunta) and not ancla:
+                propia_fuerte = True   # trae su propia función: ejercicio nuevo, no se heredan fichas del anterior
             if previas and fichas and not propia_fuerte and (not ancla or _referencia_fuerte(ancla) or _es_objecion(ancla)) \
                     and (_referencia_fuerte(chat_data.pregunta) or _es_objecion(chat_data.pregunta)):
                 memo = {}
@@ -722,13 +749,16 @@ PREGUNTA DEL ESTUDIANTE:
 
     # Notas docentes de salvaguarda (hipotesis que el modelo suele olvidar), segun la pregunta y las previas del alumno
     notas = salvaguardas(chat_data.pregunta, *previas[-3:])
+    bloque_notas = ""
     if notas:
         bloque_notas = "NOTA DOCENTE (obligatoria, tiene prioridad sobre tu conocimiento previo):\n" + "\n".join("- " + n["nota"] for n in notas) + "\n\n"
-        if "PREGUNTA DEL ESTUDIANTE:" in full_prompt:
-            full_prompt = full_prompt.replace("PREGUNTA DEL ESTUDIANTE:", bloque_notas + "PREGUNTA DEL ESTUDIANTE:", 1)
-        else:
-            full_prompt = bloque_notas + "PREGUNTA DEL ESTUDIANTE:\n" + full_prompt
         print("--> [SALVAGUARDAS] " + ", ".join(n["id"] for n in notas))
+    # Recordatorio del formato del nivel justo antes de la pregunta (el modelo sigue mejor lo que está cerca de la pregunta)
+    bloque_notas += _RECORDATORIO_NIVEL.get(chat_data.confidence, _RECORDATORIO_NIVEL[1]) + "\n\n"
+    if "PREGUNTA DEL ESTUDIANTE:" in full_prompt:
+        full_prompt = full_prompt.replace("PREGUNTA DEL ESTUDIANTE:", bloque_notas + "PREGUNTA DEL ESTUDIANTE:", 1)
+    else:
+        full_prompt = bloque_notas + "PREGUNTA DEL ESTUDIANTE:\n" + full_prompt
 
     print(f"4. Iniciando flujo Ollama Nativo Asincrónico (Modo: {fuente_info}, modelo: {LLM_MODEL})...")
 
